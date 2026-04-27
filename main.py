@@ -17,6 +17,10 @@ class TypingSpeed:
     def start_countdown(self):
         if self.time_left > 0:
             self.timer_var.config(text= f"TIMER: {self.time_left}s")
+            if self.time_left <= 10:
+                self.timer_var.config(fg="red")
+            else:
+                self.timer_var.config(fg="white")
             self.time_left -= 1
             self.countdown_id = self.root.after(1000, self.start_countdown)
         else:
@@ -25,7 +29,7 @@ class TypingSpeed:
             self.end_time = time.time()
             self.calculate_wpm()
             self.acc_mis_calc()
-            
+        
     def start_timer(self):
         if not self.timer_running:
             self.timer_running = True
@@ -49,6 +53,26 @@ class TypingSpeed:
         self.calculate_wpm()
         self.acc_mis_calc()
 
+    def highlight_text(self, event=None):
+        typed = self.typing_area.get("1.0", tk.END).strip()
+        sample = self.sample_text
+
+        self.typing_area.tag_remove("correct","1.0", tk.END)
+        self.typing_area.tag_remove("wrong", "1.0", tk.END)
+
+        for i in range(min(len(typed), len(sample))):
+            start = f"1.{i}"
+            end = f"1.{i+1}"
+
+            if typed[i] == sample[i]:
+                self.typing_area.tag_add("correct", start, end)
+            else:
+                self.typing_area.tag_add("wrong", start, end)
+
+        if len(typed) >= len(sample):
+            self.stop_test()
+            return
+
     def calculate_wpm(self):
         typed_text = self.typing_area.get("1.0", tk.END).strip()
         time_taken = round(self.end_time - self.start_time,1) if hasattr(self, "end_time") else 60
@@ -62,17 +86,36 @@ class TypingSpeed:
     def acc_mis_calc(self):
         correct = 0
         typed_text = self.typing_area.get("1.0", tk.END).strip()
-        time_taken = round(self.end_time - self.start_time,1)
-
+    
         for i in range(min(len(self.sample_text), len(typed_text))):
             if typed_text[i] == self.sample_text[i]:
                 correct += 1
         
-        accuracy = correct / len(typed_text) * 100 if self.sample_text else 0
+        accuracy = correct / len(typed_text) * 100 if len(typed_text) else 0
         mistakes = len(typed_text) - correct
 
         self.accuracy_var.config(text=f"Accuracy: {round(accuracy, 2)}%")
         self.mistakes_var.config(text=f"Mistakes: {mistakes}")
+
+    def reset_game(self):
+        if hasattr(self, self.countdown_id):
+            self.root.after_cancel(self.countdown_id)
+
+        self.timer_running = False
+        self.time_left = 60
+
+        self.timer_var.config(text="TIMER: 60s", fg="white")
+
+        self.typing_area.config(state="normal")
+        self.typing_area.delete("1.0", tk.END)
+
+        self.typing_area.tag_remove("correct", "1.0", tk.END)
+        self.typing_area.tag_remove("wrong", "1.0", tk.END)
+
+        self.wpm_var.config(text="WPM: ")
+        self.accuracy_var.config(text="Accuracy: ")
+        self.mistakes_var.config(text="Mistakes: ")
+
 
     def create_ui(self):
         #-----------------Fontss-------------------------------------#
@@ -103,13 +146,13 @@ class TypingSpeed:
         )
         self.title_text.grid(row=0, column=1, padx=50)
         title_frame.columnconfigure(1, weight=2)
-        finish_btn = tk.Button(
-            title_frame, text="FINISH!",
+        restart_btn = tk.Button(
+            title_frame, text="Restart",
             font=self.start_font, cursor="hand2",
             bg="#4A4343", fg="white", activebackground="spring green",
-            command=self.stop_test
+            command=self.reset_game
         )
-        finish_btn.grid(row=0, column=2, padx=5, sticky="w")
+        restart_btn.grid(row=0, column=2, padx=5, sticky="w")
         title_frame.columnconfigure(2, weight=1)
         sample_frame = tk.Frame(self.root, bg="#64704D")
         sample_frame.pack(fill="x", expand=True, padx=10, pady=5)
@@ -127,6 +170,9 @@ class TypingSpeed:
             wrap="word")
         self.typing_area.pack(fill="both")
         self.typing_area.bind("<KeyPress>", self.on_keypress)
+        self.typing_area.tag_config("correct", foreground="green")
+        self.typing_area.tag_config("wrong", foreground="red")
+        self.typing_area.bind("<KeyRelease>", self.highlight_text)
         wpm_frame = tk.Frame(self.root, bg="#4A4343")
         wpm_frame.pack(fill="x")
         self.wpm_var = tk.Label(
